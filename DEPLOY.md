@@ -63,6 +63,14 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 Данные пользователей — в томе `gocourse_course_data`: `users.json` (имена и хеши паролей
 PBKDF2-SHA256), `sessions.json`, `users/<id>/progress.json` и `users/<id>/code/...`.
 
+## Рабочий экземпляр: https://go.bukhvin.ru
+
+Курс развёрнут на общем сервере, не по схеме выше: вместо Caddy TLS снимает nginx хоста,
+образы собирает GitHub Actions (`.github/workflows/deploy.yml`) и при каждом пуше в `main`
+выкатывает их командой `pj update go-course <sha>`. Конфиги стека — `deploy/bukhvin-piter/`;
+на сервере они правятся руками, CI их не трогает. Из-за общей памяти runner ограничен
+512 МБ и одним запуском за раз.
+
 ## Локальная проверка серверного режима без Docker
 
 ```bash

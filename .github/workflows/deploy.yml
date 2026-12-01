@@ -1,0 +1,70 @@
+# Builds both images and rolls them out to bukhvin-piter on every push to main.
+# Repo secrets: DEPLOY_KEY (key of the host user deploy-go-course, allowed only
+# `pj update go-course *`), SSH_KNOWN_HOSTS (pinned host key of 139.100.234.136).
+# Until the secrets exist the images are still built and pushed, only the rollout is skipped.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-go-course
+  cancel-in-progress: false
+
+env:
+  # spelled out instead of github.repository: ghcr rejects uppercase
+  IMAGE_PREFIX: ghcr.io/octodaniil/go-course
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # sha tags, never latest: it is what makes rollback a one-liner
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile.web
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}-web:${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}-runner:${{ github.sha }}
+          cache-from: type=gha,scope=runner
+          cache-to: type=gha,mode=max,scope=runner
+
+      - name: deploy to bukhvin-piter
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ] || [ -z "$SSH_KNOWN_HOSTS" ]; then
+            echo "::warning::DEPLOY_KEY / SSH_KNOWN_HOSTS not set - images pushed, rollout skipped"
+            exit 0
+          fi
+          mkdir -p ~/.ssh
+          install -m 600 /dev/stdin ~/.ssh/id_ed25519 <<< "$DEPLOY_KEY"
+          # pinned host key, not ssh-keyscan at runtime: keyscan trusts whatever answers
+          install -m 644 /dev/stdin ~/.ssh/known_hosts <<< "$SSH_KNOWN_HOSTS"
+          ssh -o BatchMode=yes deploy-go-course@139.100.234.136 \
+            "sudo /usr/local/bin/pj update go-course ${{ github.sha }}"
