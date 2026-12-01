@@ -121,6 +121,12 @@ func TestWriteReportAllocs(t *testing.T) {
 	if err := WriteReport(w, "Отчёт", lines); err != nil || len(w.buf) == 0 {
 		t.Fatalf("WriteReport работает неверно: %v, записано %d байт", err, len(w.buf))
 	}
+	if raceEnabled {
+		// Под детектором гонок sync.Pool намеренно выбрасывает часть объектов
+		// (чтобы ловить код, который полагается на их сохранность), поэтому
+		// число аллокаций здесь не показательно. Запускай этот тест без -race.
+		t.Skip("подсчёт аллокаций с sync.Pool не имеет смысла под -race")
+	}
 	allocs := testing.AllocsPerRun(200, func() {
 		w.buf = w.buf[:0]
 		_ = WriteReport(w, "Отчёт", lines)
