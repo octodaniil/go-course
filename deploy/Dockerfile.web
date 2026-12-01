@@ -1,0 +1,21 @@
+# Веб-сайт курса: главы, аккаунты, прогресс. Чужой код здесь НЕ выполняется.
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY go.mod ./
+COPY internal ./internal
+COPY cmd ./cmd
+RUN CGO_ENABLED=0 go build -trimpath -o /out/web ./cmd/web \
+ && mkdir -p /out/data
+
+FROM gcr.io/distroless/static-debian12:nonroot
+WORKDIR /app
+COPY --from=build /out/web /usr/local/bin/web
+COPY go.mod ./
+COPY chapters ./chapters
+COPY exercises ./exercises
+COPY solutions ./solutions
+COPY sources ./sources
+COPY --from=build --chown=65532:65532 /out/data /data
+VOLUME /data
+EXPOSE 8080
+ENTRYPOINT ["web", "-mode=server", "-addr=:8080", "-data=/data", "-runner=http://runner:8081"]

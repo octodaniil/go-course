@@ -1,0 +1,7 @@
+.git
+.course
+data
+deploy/.env
+.claude
+*.exe
+review

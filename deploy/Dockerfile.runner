@@ -1,0 +1,33 @@
+# Исполнитель кода учеников. Запускается БЕЗ доступа в интернет и БЕЗ данных сайта.
+FROM golang:1.27
+
+ENV GOCACHE=/gocache \
+    GOPATH=/tmp/gopath \
+    HOME=/tmp \
+    GOTOOLCHAIN=local \
+    CGO_ENABLED=0 \
+    GOFLAGS=-mod=mod \
+    GOPROXY=off \
+    GOTELEMETRY=off
+
+WORKDIR /src
+COPY go.mod ./
+COPY internal ./internal
+COPY cmd/runner ./cmd/runner
+RUN go build -trimpath -o /usr/local/bin/runner ./cmd/runner
+
+# Прогрев кэша сборки: компилируем все решения курса один раз при сборке образа,
+# чтобы первая проверка у учеников занимала секунды, а не минуту.
+COPY exercises ./exercises
+COPY solutions ./solutions
+RUN go test -count=1 -run '^$' ./solutions/... > /dev/null 2>&1 || true \
+ && go build std \
+ && (echo | go tool test2json > /dev/null) \
+ && chmod 700 /gocache \
+ && rm -rf /src
+
+WORKDIR /
+EXPOSE 8081
+# root внутри контейнера нужен только чтобы запускать код учеников под отдельными uid;
+# лишние capabilities отрезаны в docker-compose.yml.
+CMD ["runner", "-addr", ":8081", "-work", "/tmp/runs", "-parallel", "4", "-isolate=true"]
